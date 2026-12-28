@@ -1,0 +1,604 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#ffd9e8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="この子の部屋">
+<link rel="icon" href="data:,">
+<title>この子の部屋</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; overflow: hidden; position: fixed; inset: 0;
+    font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Yu Gothic UI", sans-serif;
+    color: #8a3a5c;
+    background: #ffeef5;
+    touch-action: manipulation;
+    user-select: none; -webkit-user-select: none;
+  }
+
+  /* ---------- room background ---------- */
+  #room { position: absolute; inset: 0; overflow: hidden;
+    background:
+      radial-gradient(120% 70% at 50% 0%, rgba(255,255,255,.95), rgba(255,255,255,0) 55%),
+      radial-gradient(90% 55% at 50% 108%, var(--floor, #ffc9dd), rgba(255,201,221,0) 70%),
+      linear-gradient(180deg, var(--wall-top,#fff5f9), var(--wall,#ffe3ef) 62%, var(--wall-low,#ffd3e4));
+    transition: background 1.2s ease;
+  }
+  #room::before { /* pink grid like her reference sheet */
+    content: ""; position: absolute; inset: 0;
+    background:
+      repeating-linear-gradient(0deg, rgba(244,143,177,.16) 0 1px, transparent 1px 34px),
+      repeating-linear-gradient(90deg, rgba(244,143,177,.16) 0 1px, transparent 1px 34px);
+    mask-image: linear-gradient(180deg, #000 55%, transparent 96%);
+    -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent 96%);
+  }
+  #room::after { /* soft window light */
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(55% 42% at 50% 40%, rgba(255,255,255,.5), rgba(255,255,255,0) 70%);
+  }
+  body.night #room {
+    --wall-top:#4a3555; --wall:#5d4066; --wall-low:#6e4a72; --floor:#7d557f;
+  }
+  body.night { color: #ffe3ef; }
+  body.evening #room { --wall-top:#fff1e6; --wall:#ffe0e2; --wall-low:#ffc9d6; --floor:#ffb9cf; }
+
+  .bow-deco { position: absolute; opacity: .8; animation: floaty 6s ease-in-out infinite; pointer-events: none; }
+  @keyframes floaty { 0%,100%{ transform: translateY(0) rotate(var(--r,0deg)); } 50%{ transform: translateY(-9px) rotate(var(--r,0deg)); } }
+  .twinkle { position: absolute; color: #ff9ec4; pointer-events: none; animation: tw 2.8s ease-in-out infinite; }
+  body.night .twinkle { color: #ffe9a8; }
+  @keyframes tw { 0%,100%{ opacity:.15; transform: scale(.7) rotate(0deg);} 50%{ opacity:.95; transform: scale(1.15) rotate(20deg);} }
+
+  .petal { position: absolute; top: -4vh; pointer-events: none; animation: fall linear infinite; }
+  .petal i { display: block; width: 100%; height: 100%;
+    background: linear-gradient(135deg, #ffd3e4, #ff9ec4);
+    border-radius: 90% 4px 90% 4px; opacity: .75;
+    animation: sway ease-in-out infinite alternate; }
+  @keyframes fall { to { transform: translateY(112vh) rotate(300deg); } }
+  @keyframes sway { from { transform: translateX(-14px) rotate(-24deg);} to { transform: translateX(14px) rotate(24deg);} }
+
+  /* ---------- stage & rig ---------- */
+  #clip { position: absolute; inset: 0; overflow: hidden; }
+  #stage { position: absolute; left: 50%; top: 50%; width: 640px; height: 1000px;
+    transform-origin: 50% 50%; cursor: pointer; }
+  .layer { position: absolute; inset: 0; pointer-events: none; will-change: transform; }
+  .part { position: absolute; pointer-events: none; will-change: transform; }
+  .part img { display: block; width: 100%; height: auto; }
+  #rug { position: absolute; left: 50%; bottom: 6px; width: 470px; height: 92px;
+    transform: translateX(-50%); border-radius: 50%;
+    background: radial-gradient(50% 50% at 50% 50%, rgba(255,255,255,.85), rgba(255,205,226,.55) 62%, rgba(255,205,226,0) 74%);
+    border: 3px dashed rgba(244,143,177,.35); }
+  body.night #rug { background: radial-gradient(50% 50% at 50% 50%, rgba(255,227,239,.28), rgba(255,205,226,.14) 62%, rgba(255,205,226,0) 74%); }
+  #shadow { position: absolute; left: 50%; bottom: 26px; width: 250px; height: 42px;
+    transform: translateX(-50%); border-radius: 50%;
+    background: radial-gradient(50% 50% at 50% 50%, rgba(160,60,105,.34), rgba(160,60,105,0) 70%); }
+
+  .particle { position: absolute; pointer-events: none; will-change: transform, opacity; }
+
+  /* ---------- UI ---------- */
+  #topbar { position: absolute; top: 0; left: 0; right: 0; z-index: 5;
+    display: flex; align-items: flex-start; justify-content: space-between;
+    padding: calc(env(safe-area-inset-top, 0px) + 10px) 14px 0; pointer-events: none; }
+  #clock { display: flex; align-items: center; gap: 7px; pointer-events: auto;
+    background: rgba(255,255,255,.72); border: 2px solid rgba(244,143,177,.45);
+    border-radius: 999px; padding: 6px 13px 6px 10px; font-size: 14px; font-weight: 700;
+    box-shadow: 0 3px 12px rgba(214,90,140,.16); backdrop-filter: blur(4px); }
+  body.night #clock { background: rgba(74,53,85,.72); color: #ffe3ef; }
+  #clock svg { width: 17px; height: 17px; flex: none; }
+  #soundBtn { pointer-events: auto; width: 40px; height: 40px; border-radius: 50%;
+    border: 2px solid rgba(244,143,177,.45); background: rgba(255,255,255,.72);
+    display: grid; place-items: center; cursor: pointer; color: #d65a8c;
+    box-shadow: 0 3px 12px rgba(214,90,140,.16); }
+  body.night #soundBtn { background: rgba(74,53,85,.72); color: #ffd3e4; }
+  #soundBtn svg { width: 20px; height: 20px; }
+  #soundBtn .off-line { display: none; }
+  #soundBtn.muted .off-line { display: block; }
+  #soundBtn.muted .waves { display: none; }
+
+  #bubble { position: absolute; z-index: 6; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 50px);
+    transform: translateX(-50%) scale(.6); transform-origin: 50% 110%;
+    max-width: min(84vw, 340px); width: max-content;
+    background: #fff; color: #8a3a5c; border: 2.5px solid #f48fb1; border-radius: 22px;
+    padding: 11px 18px; font-size: 17px; font-weight: 700; line-height: 1.45; text-align: center;
+    box-shadow: 0 8px 24px rgba(214,90,140,.22); opacity: 0; pointer-events: none;
+    transition: opacity .22s ease, transform .28s cubic-bezier(.34,1.56,.64,1); }
+  #bubble.show { opacity: 1; transform: translateX(-50%) scale(1); }
+  #bubble::after { content: ""; position: absolute; left: 50%; bottom: -11px; width: 18px; height: 18px;
+    background: #fff; border-right: 2.5px solid #f48fb1; border-bottom: 2.5px solid #f48fb1;
+    transform: translateX(-50%) rotate(45deg); border-bottom-right-radius: 5px; }
+
+  #controls { position: absolute; z-index: 5; left: 0; right: 0; bottom: 0;
+    display: flex; flex-direction: column; align-items: center; gap: 7px;
+    padding: 0 14px calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 12px); }
+  #hint { font-size: 12.5px; font-weight: 700; letter-spacing: .04em; opacity: .75;
+    transition: opacity .6s ease; text-shadow: 0 1px 0 rgba(255,255,255,.7); }
+  body.night #hint { text-shadow: none; }
+  #hint.gone { opacity: 0; }
+  #buttons { display: flex; gap: 10px; width: 100%; max-width: 440px; }
+  .act { flex: 1; min-height: 54px; border-radius: 999px; cursor: pointer;
+    border: 2.5px solid #fff; font: inherit; font-size: 16.5px; font-weight: 800; color: #fff;
+    background: linear-gradient(180deg, #ffabc9, #f472a7);
+    box-shadow: 0 6px 18px rgba(214,90,140,.35), inset 0 1px 0 rgba(255,255,255,.65);
+    transition: transform .12s ease, filter .12s ease; }
+  .act:nth-child(2) { background: linear-gradient(180deg, #ffb3d1, #ef5f9c); }
+  .act:active { transform: scale(.93); filter: brightness(1.07); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .bow-deco, .twinkle, .petal, .petal i { animation: none !important; }
+    .petal { display: none; }
+  }
+</style>
+</head>
+<body>
+<div id="room" aria-hidden="true"></div>
+
+<div id="clip"><div id="stage" role="img" aria-label="ピンクのうさ耳をつけた女の子が、スマホのお部屋の中で生きているように動いています">
+  <div id="rug"></div>
+  <div id="shadow"></div>
+  <div id="rig"></div>
+  <div id="particles" class="layer"></div>
+</div></div>
+
+<div id="topbar">
+  <div id="clock"><span id="clockIcon"></span><span id="clockText">--:--</span></div>
+  <button id="soundBtn" aria-label="音のオン・オフ">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M11 5 6.5 9H3v6h3.5L11 19z" fill="currentColor" stroke="none"></path>
+      <path class="waves" d="M14.5 9.5a4 4 0 0 1 0 5M17 7a7.5 7.5 0 0 1 0 10"></path>
+      <path class="off-line" d="M15 9.5l5 5M20 9.5l-5 5"></path>
+    </svg>
+  </button>
+</div>
+
+<div id="bubble" aria-live="polite"></div>
+
+<div id="controls">
+  <div id="hint">この子をタップしてみてね</div>
+  <div id="buttons">
+    <button class="act" id="btnPat">なでなで ♡</button>
+    <button class="act" id="btnHop">ぴょん！</button>
+    <button class="act" id="btnWave">手を振る</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var AMP = reduced ? 0.35 : 1;
+
+  /* ================= character layout (640 x 1000 stage) =================
+     [name, centerX, top, width, baseRotation]  — parts cut from her sheets */
+  var L = {
+    backHair:  ["back-hair", 320, 72, 372, 0],
+    legL: ["leg-l", 284, 640, 80, 0], legR: ["leg-r", 356, 640, 80, 0],
+    bootL: ["boot-l", 284, 790, 58, 0], bootR: ["boot-l", 356, 790, 58, 0],
+    warmerL: ["warmer-l", 284, 780, 96, 0], warmerR: ["warmer-r", 356, 780, 96, 0],
+    skirtBack: ["skirt-back", 320, 452, 332, 0],
+    torso: ["torso", 320, 345, 222, 0],
+    armL: ["arm-l", 218, 352, 112, 0], handL: ["hand-l", 204, 498, 37, 0],
+    armR: ["arm-r", 422, 352, 112, 0], handR: ["hand-r", 436, 498, 37, 0],
+    skirtFront: ["skirt-front", 320, 448, 318, 0],
+    waistBow: ["waist-bow", 320, 452, 196, 0],
+    face: ["face", 320, 138, 196, 0],
+    frontHair: ["front-hair", 320, 92, 262, 0],
+    earL: ["ear-l", 238, 2, 64, -6], earR: ["ear-r", 402, 2, 64, 7],
+    braidL: ["braid-l", 228, 238, 54, 0], braidR: ["braid-r", 412, 238, 54, 0],
+    blushL: ["blush-l", 252, 282, 48, 0], blushR: ["blush-r", 388, 282, 48, 0],
+    eyeL: ["eye-l", 276, 248, 46, 0], eyeR: ["eye-r", 364, 248, 46, 0],
+    eyeClosedL: ["eye-closed-l", 276, 260, 50, 0], eyeClosedR: ["eye-closed-r", 364, 260, 50, 0],
+    browL: ["brow-l", 276, 230, 42, 0], browR: ["brow-r", 364, 230, 42, 0],
+    mouthClosed: ["mouth-closed", 320, 304, 30, 0],
+    mouthOpen: ["mouth-open", 320, 300, 34, 0]
+  };
+  var ORIGIN = { /* transform-origin inside each part box */
+    backHair: "50% 5%", earL: "53% 92%", earR: "50% 92%",
+    braidL: "50% 2%", braidR: "50% 2%", waistBow: "50% 18%",
+    skirtBack: "50% 4%", skirtFront: "50% 4%"
+  };
+
+  var rig = document.getElementById("rig");
+  function group(originX, originY) {
+    var g = document.createElement("div");
+    g.className = "layer";
+    g.style.transformOrigin = originX + "px " + originY + "px";
+    return g;
+  }
+  function part(key, flip) {
+    var d = L[key], el = document.createElement("div");
+    el.className = "part";
+    el.style.left = (d[1] - d[3] / 2) + "px";
+    el.style.top = d[2] + "px";
+    el.style.width = d[3] + "px";
+    if (ORIGIN[key]) el.style.transformOrigin = ORIGIN[key];
+    var img = document.createElement("img");
+    img.src = "assets/parts/" + d[0] + ".png";
+    img.alt = ""; img.draggable = false;
+    if (flip) img.style.transform = "scaleX(-1)";
+    el.appendChild(img);
+    el.dataset.baseRot = d[4] || 0;
+    return el;
+  }
+
+  /* groups: root(hop) > body(breath/lean) > ... ; head / skirt / arms pivot */
+  var root = group(320, 990), body = group(320, 985);
+  var skirtG = group(320, 468), armLG = group(245, 375), armRG = group(395, 375);
+  var headG = group(320, 348), gazeG = group(320, 270);
+  var P = {};
+  ["backHair","legL","legR","bootL","bootR","warmerL","warmerR","torso"].forEach(function (k) {
+    P[k] = part(k, k === "bootR"); body.appendChild(P[k]);
+  });
+  ["skirtBack","skirtFront","waistBow"].forEach(function (k) { P[k] = part(k); skirtG.appendChild(P[k]); });
+  body.insertBefore(skirtG, P.torso); /* skirt behind torso top, bow over skirt */
+  P.armL = part("armL"); armLG.appendChild(P.armL);
+  P.armR = part("armR"); armRG.appendChild(P.armR);
+  var handLG = group(245, 375), handRG = group(395, 375);
+  P.handL = part("handL"); handLG.appendChild(P.handL);
+  P.handR = part("handR"); handRG.appendChild(P.handR);
+  /* skirt front above torso; arms and bow layered after it below */
+  var skirtFrontG = group(320, 468);
+  skirtFrontG.appendChild(P.skirtFront);
+  body.appendChild(skirtFrontG);
+  body.appendChild(armLG); body.appendChild(armRG);   /* arms rest over the skirt */
+  body.appendChild(handLG); body.appendChild(handRG);
+  var bowG = group(320, 468); bowG.appendChild(P.waistBow);
+  body.appendChild(bowG);
+
+  P.face = part("face"); P.frontHair = part("frontHair");
+  headG.appendChild(P.face); headG.appendChild(P.frontHair);
+  ["earL","earR","braidL","braidR"].forEach(function (k) { P[k] = part(k); headG.appendChild(P[k]); });
+  ["blushL","blushR","eyeL","eyeR","eyeClosedL","eyeClosedR","browL","browR","mouthClosed","mouthOpen"]
+    .forEach(function (k) { P[k] = part(k); gazeG.appendChild(P[k]); });
+  P.eyeClosedL.style.opacity = 0; P.eyeClosedR.style.opacity = 0;
+  P.mouthOpen.style.opacity = 0;
+  headG.appendChild(gazeG);
+  body.appendChild(headG);
+  root.appendChild(body);
+  rig.appendChild(root);
+  var shadow = document.getElementById("shadow");
+
+  /* ================= room decoration ================= */
+  var room = document.getElementById("room");
+  var bowSVG = '<svg viewBox="0 0 100 62" width="100%"><path d="M50 31 C30 4 4 2 4 20 C4 40 30 44 50 31 C70 44 96 40 96 20 C96 2 70 4 50 31Z" fill="#ffb3d1" stroke="#f48fb1" stroke-width="3"/><path d="M50 31 L38 58 L50 52 L62 58Z" fill="#ff9ec4" stroke="#f48fb1" stroke-width="3" stroke-linejoin="round"/><circle cx="50" cy="31" r="8" fill="#f472a7"/></svg>';
+  [[6,16,54,-12],[86,11,44,10],[90,44,58,14],[3,52,40,-8],[82,74,38,-14],[8,80,48,8]].forEach(function (b, i) {
+    var el = document.createElement("div");
+    el.className = "bow-deco"; el.innerHTML = bowSVG;
+    el.style.left = b[0] + "%"; el.style.top = b[1] + "%"; el.style.width = b[2] + "px";
+    el.style.setProperty("--r", b[3] + "deg"); el.style.animationDelay = (i * 0.9) + "s";
+    room.appendChild(el);
+  });
+  for (var i = 0; i < 20; i++) {
+    var s = document.createElement("div");
+    s.className = "twinkle"; s.textContent = "✦";
+    s.style.left = (Math.random() * 96) + "%"; s.style.top = (Math.random() * 82) + "%";
+    s.style.fontSize = (10 + Math.random() * 15) + "px";
+    s.style.animationDelay = (Math.random() * 2.8) + "s";
+    room.appendChild(s);
+  }
+  if (!reduced) for (var j = 0; j < 13; j++) {
+    var p = document.createElement("div");
+    p.className = "petal";
+    var sz = 11 + Math.random() * 13;
+    p.style.left = (Math.random() * 100) + "%";
+    p.style.width = sz + "px"; p.style.height = sz + "px";
+    p.style.animationDuration = (9 + Math.random() * 8) + "s";
+    p.style.animationDelay = (-Math.random() * 14) + "s";
+    p.innerHTML = "<i style='animation-duration:" + (1.6 + Math.random() * 1.6) + "s'></i>";
+    room.appendChild(p);
+  }
+
+  /* ================= fit stage to screen ================= */
+  var stage = document.getElementById("stage");
+  function fit() {
+    var w = window.innerWidth, h = window.innerHeight;
+    var topR = 124, botR = 150, avail = Math.max(320, h - topR - botR);
+    var scale = Math.min(w / 660, avail / 1010, 1.02);
+    stage.style.top = (topR + avail / 2) + "px";
+    stage.style.transform = "translate(-50%,-50%) scale(" + scale + ")";
+  }
+  window.addEventListener("resize", fit); fit();
+
+  /* ================= speech ================= */
+  var bubble = document.getElementById("bubble"), bubbleTimer = null, lastLine = "";
+  function say(lines) {
+    var line = lines[Math.floor(Math.random() * lines.length)];
+    if (lines.length > 1 && line === lastLine) line = lines[(lines.indexOf(line) + 1) % lines.length];
+    lastLine = line;
+    bubble.textContent = line;
+    bubble.classList.remove("show"); void bubble.offsetWidth;
+    bubble.classList.add("show");
+    clearTimeout(bubbleTimer);
+    bubbleTimer = setTimeout(function () { bubble.classList.remove("show"); }, 3400);
+  }
+
+  /* ================= sound (tiny, gentle) ================= */
+  var audio = null, soundOn = true;
+  function tone(freqA, freqB, dur, vol, delay) {
+    if (!soundOn) return;
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      if (audio.state === "suspended") audio.resume();
+      var t = audio.currentTime + (delay || 0);
+      var o = audio.createOscillator(), g = audio.createGain();
+      o.type = "sine";
+      o.frequency.setValueAtTime(freqA, t);
+      o.frequency.exponentialRampToValueAtTime(Math.max(freqB, 1), t + dur);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(vol, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(audio.destination);
+      o.start(t); o.stop(t + dur + 0.05);
+    } catch (e) { /* silent is fine */ }
+  }
+  document.getElementById("soundBtn").addEventListener("click", function (e) {
+    e.stopPropagation();
+    soundOn = !soundOn;
+    this.classList.toggle("muted", !soundOn);
+    if (soundOn) tone(880, 1320, 0.16, 0.05);
+  });
+
+  /* ================= particles (stage space) ================= */
+  var pLayer = document.getElementById("particles");
+  function burst(x, y, kind, n) {
+    for (var i = 0; i < n; i++) {
+      var el = document.createElement("div");
+      el.className = "particle";
+      var glyph = kind === "heart" ? "♡" : kind === "note" ? "♪" : "✦";
+      el.textContent = glyph;
+      el.style.left = x + "px"; el.style.top = y + "px";
+      el.style.fontSize = (kind === "heart" ? 34 : 28) + Math.random() * 22 + "px";
+      el.style.color = ["#f472a7", "#ff9ec4", "#ffb3d1", "#e7548f"][i % 4];
+      el.style.textShadow = "0 0 8px rgba(255,158,196,.8)";
+      pLayer.appendChild(el);
+      var ang = Math.random() * Math.PI * 2, dist = 60 + Math.random() * 130;
+      var dx = Math.cos(ang) * dist, dy = Math.sin(ang) * dist - 90;
+      var rot = (Math.random() - 0.5) * 160, dur = 750 + Math.random() * 550;
+      el.animate([
+        { transform: "translate(-50%,-50%) scale(.4) rotate(0deg)", opacity: 1 },
+        { transform: "translate(calc(-50% + " + dx + "px), calc(-50% + " + dy + "px)) scale(1.15) rotate(" + rot + "deg)", opacity: 0 }
+      ], { duration: dur, easing: "cubic-bezier(.17,.67,.35,1)" }).onfinish = (function (node) {
+        return function () { node.remove(); };
+      })(el);
+    }
+  }
+
+  /* ================= lines ================= */
+  var LINES = {
+    tap: ["わっ、びっくりした！", "えへへ、くすぐったいよ", "なあに？呼んだ？", "ぴょんってしちゃった♪", "わたし、ここにいるよ", "きらきら〜✦"],
+    pat: ["えへへ…ありがとう♡", "なでなで、だいすき", "もっと撫でて？", "うさ耳、ぴくぴくしちゃう", "ほっぺが熱くなっちゃった"],
+    hop: ["ぴょんっ♪", "うさぎさんジャンプ！", "とんだよー！", "ぴょんぴょん♪"],
+    wave: ["やっほー！", "こっちだよー！", "見えてる？見えてる？", "ばいばーい、じゃないよ、やっほーだよ"],
+    idle: ["今日もいっしょだね", "桜の花びら、きれいだね", "リボン、曲がってない？", "ふふ、なんだかうれしい", "スマホの中、あったかいよ", "ねえねえ、見ててね", "らんらん♪"],
+    look: ["そっちに何かあるの？", "ん？どこ見てるの？", "わたしも見るー"],
+    night: ["ふぁ…ねむくなってきた", "星がきれいだね", "おやすみまで、いっしょにいてね", "まぶたが重たいよ…"]
+  };
+
+  /* ================= animation state ================= */
+  var gaze = { x: 0, y: 0, tx: 0, ty: 0, until: 0 };
+  var hop = { y: 0, vy: 0, active: false, squash: 0, big: false };
+  var earSpring = { v: 0, x: 0 };       /* ear flop after landing */
+  var happyUntil = 0, mouthUntil = 0, patUntil = 0, waveStart = -1, tiltUntil = 0, tiltDir = 1;
+  var blinkAt = performance.now() + 1400, blinkPhase = 0, blinkStart = 0;
+  var idleAt = performance.now() + 7000;
+
+  function doHop(big) {
+    if (hop.active) { hop.vy = Math.min(hop.vy, big ? -17 : -12); return; }
+    hop.active = true; hop.big = big;
+    hop.vy = (big ? -19.5 : -13.5) * (reduced ? 0.6 : 1);
+    hop.squash = 1;
+    mouthUntil = performance.now() + 650;
+    tone(big ? 520 : 620, big ? 980 : 880, 0.22, 0.045);
+  }
+  function doPat() {
+    patUntil = performance.now() + 1300;
+    happyUntil = performance.now() + 1300;
+    mouthUntil = performance.now() + 900;
+    burst(320, 190, "heart", 7);
+    tone(990, 1480, 0.2, 0.04); tone(1320, 1760, 0.22, 0.03, 0.09);
+    say(LINES.pat);
+  }
+  function doWave() {
+    waveStart = performance.now();
+    mouthUntil = performance.now() + 1500;
+    tone(784, 784, 0.14, 0.035); tone(988, 988, 0.14, 0.035, 0.15); tone(1175, 1175, 0.2, 0.035, 0.3);
+    say(LINES.wave);
+  }
+
+  document.getElementById("btnPat").addEventListener("click", function () { hideHint(); doPat(); });
+  document.getElementById("btnHop").addEventListener("click", function () {
+    hideHint(); doHop(true); burst(320, 640, "spark", 9); say(LINES.hop);
+  });
+  document.getElementById("btnWave").addEventListener("click", function () { hideHint(); doWave(); });
+
+  var hint = document.getElementById("hint"), hintHidden = false;
+  function hideHint() { if (!hintHidden) { hintHidden = true; hint.classList.add("gone"); } }
+
+  /* pointer: gaze follows, tap makes her react */
+  function pointerPos(e) {
+    var r = stage.getBoundingClientRect();
+    return { sx: (e.clientX - r.left) / r.width * 640, sy: (e.clientY - r.top) / r.height * 1000,
+             nx: ((e.clientX / window.innerWidth) - 0.5) * 2, ny: ((e.clientY / window.innerHeight) - 0.5) * 2 };
+  }
+  var downAt = 0, downPos = null;
+  window.addEventListener("pointermove", function (e) {
+    var p = pointerPos(e);
+    gaze.tx = Math.max(-1, Math.min(1, p.nx * 1.15));
+    gaze.ty = Math.max(-1, Math.min(1, p.ny * 1.1));
+    gaze.until = performance.now() + 2600;
+  }, { passive: true });
+  stage.addEventListener("pointerdown", function (e) {
+    downAt = performance.now(); downPos = pointerPos(e);
+  });
+  stage.addEventListener("pointerup", function (e) {
+    if (!downPos || performance.now() - downAt > 450) return;
+    var p = pointerPos(e);
+    hideHint();
+    var onHer = p.sx > 130 && p.sx < 510 && p.sy > 0 && p.sy < 990;
+    var onHead = p.sx > 185 && p.sx < 455 && p.sy > 0 && p.sy < 360;
+    if (onHead && Math.random() < 0.55) { doPat(); return; }
+    if (onHer) {
+      doHop(false);
+      burst(p.sx, p.sy, "spark", 8);
+      say(LINES.tap);
+    } else {
+      burst(p.sx, p.sy, "spark", 5);
+      tone(1180, 1560, 0.16, 0.03);
+      if (Math.random() < 0.6) say(LINES.look);
+    }
+    downPos = null;
+  });
+
+  /* ================= time of day ================= */
+  var SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="#f2994a" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4.4" fill="#ffd166" stroke="none"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5 5l1.8 1.8M17.2 17.2L19 19M19 5l-1.8 1.8M6.8 17.2L5 19"/></svg>';
+  var MOON = '<svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5Z" fill="#ffe9a8"/></svg>';
+  var period = "";
+  function updateClock(first) {
+    var now = new Date(), h = now.getHours();
+    var p = h >= 5 && h < 11 ? "morning" : h >= 11 && h < 17 ? "afternoon" : h >= 17 && h < 19 ? "evening" : "night";
+    document.body.className = p === "night" ? "night" : p === "evening" ? "evening" : "";
+    document.getElementById("clockIcon").innerHTML = p === "night" ? MOON : SUN;
+    document.getElementById("clockText").textContent =
+      ("0" + h).slice(-2) + ":" + ("0" + now.getMinutes()).slice(-2);
+    if (p !== period) {
+      period = p;
+      if (first) {
+        say(p === "morning" ? ["おはよう！今日もいっしょだね", "おはよう、よく眠れた？"] :
+            p === "afternoon" ? ["こんにちは！待ってたよ", "やっほー、来てくれたんだね"] :
+            p === "evening" ? ["こんばんは。今日もおつかれさま", "夕方の空、きれいだね"] :
+                               ["こんばんは…まだ起きてるの？", "夜だね。星が見えるよ"]);
+      }
+    }
+  }
+  updateClock(true);
+  setInterval(function () { updateClock(false); }, 20000);
+
+  /* ================= main loop ================= */
+  function setT(el, x, y, rot, sx, sy) {
+    el.style.transform = "translate(" + x.toFixed(2) + "px," + y.toFixed(2) + "px) rotate(" +
+      rot.toFixed(2) + "deg) scale(" + sx.toFixed(3) + "," + sy.toFixed(3) + ")";
+  }
+  var start = performance.now();
+  function frame(now) {
+    var t = (now - start) / 1000;
+    var night = period === "night";
+
+    /* gaze easing + wander back to center */
+    if (now > gaze.until) { gaze.tx *= 0.985; gaze.ty *= 0.985; }
+    gaze.x += (gaze.tx - gaze.x) * 0.07;
+    gaze.y += (gaze.ty - gaze.y) * 0.07;
+
+    /* hop physics */
+    if (hop.active) {
+      hop.y += hop.vy; hop.vy += 0.92;
+      if (hop.y >= 0) {
+        hop.y = 0; hop.active = false; hop.squash = 1;
+        earSpring.v += hop.big ? 7 : 4.5;
+        burst(320, 958, "spark", 5);
+        tone(340, 210, 0.14, 0.03);
+      }
+    }
+    hop.squash *= 0.86;
+    var airStretch = hop.active ? Math.min(0.07, Math.abs(hop.vy) * 0.004) : 0;
+    var squashY = 1 - hop.squash * 0.055 + airStretch;
+    var squashX = 1 + hop.squash * 0.045 - airStretch * 0.6;
+
+    /* ear flop spring */
+    earSpring.v += (-earSpring.x * 0.16 - earSpring.v * 0.12);
+    earSpring.x += earSpring.v;
+
+    /* breathing & sway */
+    var breath = Math.sin(t * (night ? 1.25 : 1.7)) * AMP;
+    var sway = Math.sin(t * 0.55) * AMP;
+    var pat = now < patUntil ? Math.sin((patUntil - now) / 1300 * Math.PI) : 0;
+    var tilt = now < tiltUntil ? Math.sin((tiltUntil - now) / 1600 * Math.PI) * 5 * tiltDir : 0;
+
+    setT(root, 0, hop.y, sway * 0.55 + (hop.active ? Math.sin(t * 9) * 1.4 * AMP : 0), squashX, squashY);
+    setT(body, gaze.x * 3, breath * -2.2, gaze.x * 1.1 + sway * 0.4, 1, 1 + breath * 0.006);
+    shadow.style.transform = "translateX(-50%) scale(" + (1 + hop.y / 260) + ")";
+    shadow.style.opacity = 1 + hop.y / 190;
+
+    setT(P.backHair, 0, 0, Math.sin(t * 0.55 - 0.7) * 1.7 * AMP - gaze.x * 1.4, 1, 1);
+    var skirtSway = Math.sin(t * 0.55 - 1.1) * 1.5 * AMP + (hop.active ? Math.sin(t * 10) * 2.2 : 0) - gaze.x * 1.2;
+    var flare = 1 + (hop.active ? 0.035 : 0) + hop.squash * 0.03;
+    setT(skirtG, 0, breath * -1, skirtSway * 0.55, flare, 1);
+    setT(skirtFrontG, 0, breath * -1.4, skirtSway, flare, 1);
+    setT(P.waistBow, 0, Math.sin(t * 1.7 - 0.5) * 2.2 * AMP + hop.squash * 5, Math.sin(t * 0.55 - 1.3) * 2 * AMP, 1, 1);
+    setT(P.torso, 0, breath * -1.6, sway * 0.3, 1 + breath * 0.008, 1);
+
+    /* arms: idle swing, right arm waves */
+    var armSwing = Math.sin(t * 0.9) * 2.4 * AMP;
+    var armLRot = 3.5 + armSwing + (hop.active ? 16 : 0) + pat * 4;
+    setT(armLG, 0, 0, armLRot, 1, 1); setT(handLG, 0, 0, armLRot, 1, 1);
+    var waveRot = -3.5 - armSwing - (hop.active ? 16 : 0);
+    if (waveStart > 0) {
+      var wt = (now - waveStart) / 1000;
+      if (wt < 2.1) {
+        var raise = Math.min(1, wt / 0.32), lower = wt > 1.7 ? Math.max(0, 1 - (wt - 1.7) / 0.4) : 1;
+        var k = raise * lower; k = k * k * (3 - 2 * k);
+        waveRot = waveRot * (1 - k) + (-148 + Math.sin(wt * 11) * 15 * AMP) * k;
+      } else waveStart = -1;
+    }
+    setT(armRG, 0, 0, waveRot, 1, 1); setT(handRG, 0, 0, waveRot, 1, 1);
+
+    /* head: follows gaze, pats, tilts */
+    var headRot = gaze.x * 4.2 + sway * 0.8 + tilt + pat * 3.5;
+    setT(headG, gaze.x * 8, breath * -2.6 + gaze.y * 4.5 + pat * 7, headRot, 1 + pat * 0.012, 1 - pat * 0.02);
+    setT(gazeG, gaze.x * 4.6, gaze.y * 3.2, 0, 1, 1);
+
+    var earWig = Math.sin(t * 1.3) * 2.1 * AMP + earSpring.x;
+    setT(P.earL, 0, 0, -6 - earWig - gaze.x * 2, 1, 1);
+    setT(P.earR, 0, 0, 7 + Math.sin(t * 1.3 + 0.9) * 2.1 * AMP + earSpring.x * 0.9 - gaze.x * 2, 1, 1);
+    setT(P.braidL, 0, 0, Math.sin(t * 0.95 - 0.6) * 3.4 * AMP - gaze.x * 3 + earSpring.x * 0.35, 1, 1);
+    setT(P.braidR, 0, 0, Math.sin(t * 0.95 + 0.4) * 3.4 * AMP - gaze.x * 3 - earSpring.x * 0.35, 1, 1);
+    setT(P.frontHair, gaze.x * 1.6, breath * -0.8, Math.sin(t * 0.55 - 0.4) * 0.7 * AMP, 1, 1);
+
+    /* blink + expressions */
+    var happy = now < happyUntil;
+    if (!happy && now >= blinkAt && blinkPhase === 0) { blinkPhase = 1; blinkStart = now; }
+    var closed = happy;
+    if (blinkPhase === 1) {
+      var bt = now - blinkStart;
+      closed = closed || (bt > 25 && bt < (night ? 240 : 150));
+      if (bt > (night ? 330 : 230)) {
+        blinkPhase = 0;
+        blinkAt = now + (night ? 3400 : 2300) + Math.random() * 3000;
+        if (Math.random() < 0.18) blinkAt = now + 320; /* double blink */
+      }
+    }
+    P.eyeL.style.opacity = closed ? 0 : 1;
+    P.eyeR.style.opacity = closed ? 0 : 1;
+    P.eyeClosedL.style.opacity = closed ? 1 : 0;
+    P.eyeClosedR.style.opacity = closed ? 1 : 0;
+    var mouthOpen = now < mouthUntil || pat > 0.35;
+    P.mouthOpen.style.opacity = mouthOpen ? 1 : 0;
+    P.mouthClosed.style.opacity = mouthOpen ? 0 : 1;
+    var blush = 0.82 + pat * 0.18 + (happy ? 0.1 : 0);
+    P.blushL.style.opacity = blush; P.blushR.style.opacity = blush;
+
+    /* idle life */
+    if (now >= idleAt && !hop.active && waveStart < 0) {
+      idleAt = now + 6500 + Math.random() * 6500;
+      var roll = Math.random();
+      if (roll < 0.24) { earSpring.v += 6; say(night ? LINES.night : LINES.idle); }
+      else if (roll < 0.44) { tiltUntil = now + 1600; tiltDir = Math.random() < 0.5 ? -1 : 1; say(night ? LINES.night : LINES.idle); }
+      else if (roll < 0.60) { gaze.tx = (Math.random() - 0.5) * 1.7; gaze.ty = (Math.random() - 0.5) * 0.9; gaze.until = now + 2100; }
+      else if (roll < 0.76) { mouthUntil = now + 1400; burst(392, 300, "note", 3); }
+      else if (roll < 0.9 && !night) { doHop(false); }
+      else { happyUntil = now + 1100; burst(320, 210, "heart", 4); }
+    }
+
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  /* a little hello hop shortly after she appears */
+  setTimeout(function () { doHop(false); burst(320, 300, "spark", 7); }, 650);
+})();
+</script>
+</body>
+</html>
